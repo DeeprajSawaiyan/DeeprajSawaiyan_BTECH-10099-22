@@ -27,6 +27,7 @@ app.get('/health', (req, res) => {
 
 // Routes
 app.use('/api/profile', require('./routes/profileRoutes'));
+app.use('/api/tasks', require('./routes/taskRoutes'));
 
 // Start server
 app.listen(PORT, () => {

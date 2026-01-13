@@ -1,140 +1,265 @@
-const Task = require('../models/Task');
+const supabase = require('../config/supabase');
 
-// @desc    Create a new task
-// @route   POST /api/tasks
-// @access  Private
-const createTask = async (req, res) => {
-  try {
-    const { title, description, status, dueDate } = req.body;
-
-    // Validation
-    if (!title) {
-      return res.status(400).json({ message: 'Please provide a task title' });
-    }
-
-    // Create task
-    const task = await Task.create({
-      title,
-      description,
-      status: status || 'pending',
-      dueDate,
-      userId: req.user._id,
-    });
-
-    res.status(201).json(task);
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error' });
-  }
-};
-
-// @desc    Get all tasks for logged-in user
-// @route   GET /api/tasks
-// @access  Private
+/**
+ * @route   GET /api/tasks
+ * @desc    Get all tasks for the logged-in user
+ * @access  Private
+ */
 const getTasks = async (req, res) => {
   try {
-    // Build query object
-    const query = { userId: req.user._id };
+    const userId = req.user.id;
+    const { status } = req.query;
 
-    // If status filter is provided, add it to query
-    if (req.query.status) {
+    // Start building the query
+    let query = supabase
+      .from('tasks')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false });
+
+    // Add status filter if provided
+    if (status) {
+      // Validate status value
       const validStatuses = ['pending', 'in-progress', 'completed'];
-      if (validStatuses.includes(req.query.status)) {
-        query.status = req.query.status;
-      } else {
-        return res.status(400).json({ 
-          message: 'Invalid status. Must be one of: pending, in-progress, completed' 
+      if (!validStatuses.includes(status)) {
+        return res.status(400).json({
+          error: 'Bad Request',
+          message: `Invalid status. Must be one of: ${validStatuses.join(', ')}`
+        });
+      }
+      query = query.eq('status', status);
+    }
+
+    // Execute query
+    const { data, error } = await query;
+
+    if (error) {
+      console.error('Error fetching tasks:', error);
+      return res.status(500).json({
+        error: 'Internal Server Error',
+        message: 'Failed to fetch tasks.'
+      });
+    }
+
+    res.json(data || []);
+  } catch (error) {
+    console.error('Get tasks error:', error);
+    res.status(500).json({
+      error: 'Internal Server Error',
+      message: 'Failed to fetch tasks.'
+    });
+  }
+};
+
+/**
+ * @route   POST /api/tasks
+ * @desc    Create a new task
+ * @access  Private
+ */
+const createTask = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { title, description, status, due_date } = req.body;
+
+    // Validation
+    if (!title || title.trim() === '') {
+      return res.status(400).json({
+        error: 'Bad Request',
+        message: 'Task title is required.'
+      });
+    }
+
+    // Validate status if provided
+    if (status) {
+      const validStatuses = ['pending', 'in-progress', 'completed'];
+      if (!validStatuses.includes(status)) {
+        return res.status(400).json({
+          error: 'Bad Request',
+          message: `Invalid status. Must be one of: ${validStatuses.join(', ')}`
         });
       }
     }
 
-    // Fetch tasks
-    const tasks = await Task.find(query).sort({ createdAt: -1 });
+    // Prepare task data
+    const taskData = {
+      title: title.trim(),
+      description: description ? description.trim() : null,
+      status: status || 'pending',
+      due_date: due_date || null,
+      user_id: userId
+    };
 
-    res.json(tasks);
+    // Insert task
+    const { data, error } = await supabase
+      .from('tasks')
+      .insert([taskData])
+      .select()
+      .single();
+
+    if (error) {
+      console.error('Error creating task:', error);
+      return res.status(400).json({
+        error: 'Bad Request',
+        message: error.message || 'Failed to create task.'
+      });
+    }
+
+    res.status(201).json(data);
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error' });
+    console.error('Create task error:', error);
+    res.status(500).json({
+      error: 'Internal Server Error',
+      message: 'Failed to create task.'
+    });
   }
 };
 
-// @desc    Update a task
-// @route   PUT /api/tasks/:id
-// @access  Private
+/**
+ * @route   PUT /api/tasks/:id
+ * @desc    Update a task
+ * @access  Private
+ */
 const updateTask = async (req, res) => {
   try {
-    const { id } = req.params;
-    const { title, description, status, dueDate } = req.body;
+    const userId = req.user.id;
+    const taskId = req.params.id;
+    const { title, description, status, due_date } = req.body;
 
-    // Find task and check ownership
-    const task = await Task.findById(id);
+    // Check if task exists and belongs to user
+    const { data: existingTask, error: fetchError } = await supabase
+      .from('tasks')
+      .select('*')
+      .eq('id', taskId)
+      .eq('user_id', userId)
+      .single();
 
-    if (!task) {
-      return res.status(404).json({ message: 'Task not found' });
+    if (fetchError || !existingTask) {
+      return res.status(404).json({
+        error: 'Not Found',
+        message: 'Task not found or you do not have permission to update it.'
+      });
     }
 
-    // Check if task belongs to the user
-    if (task.userId.toString() !== req.user._id.toString()) {
-      return res.status(403).json({ message: 'Not authorized to update this task' });
-    }
-
-    // Update fields if provided
-    if (title !== undefined) task.title = title;
-    if (description !== undefined) task.description = description;
-    if (status !== undefined) {
+    // Validate status if provided
+    if (status) {
       const validStatuses = ['pending', 'in-progress', 'completed'];
-      if (validStatuses.includes(status)) {
-        task.status = status;
-      } else {
-        return res.status(400).json({ 
-          message: 'Invalid status. Must be one of: pending, in-progress, completed' 
+      if (!validStatuses.includes(status)) {
+        return res.status(400).json({
+          error: 'Bad Request',
+          message: `Invalid status. Must be one of: ${validStatuses.join(', ')}`
         });
       }
     }
-    if (dueDate !== undefined) task.dueDate = dueDate;
 
-    // Save updated task
-    const updatedTask = await task.save();
+    // Prepare update data (only include fields that are provided)
+    const updateData = {};
+    if (title !== undefined) {
+      if (title.trim() === '') {
+        return res.status(400).json({
+          error: 'Bad Request',
+          message: 'Task title cannot be empty.'
+        });
+      }
+      updateData.title = title.trim();
+    }
+    if (description !== undefined) {
+      updateData.description = description ? description.trim() : null;
+    }
+    if (status !== undefined) {
+      updateData.status = status;
+    }
+    if (due_date !== undefined) {
+      updateData.due_date = due_date || null;
+    }
 
-    res.json(updatedTask);
+    // If no fields to update
+    if (Object.keys(updateData).length === 0) {
+      return res.status(400).json({
+        error: 'Bad Request',
+        message: 'No fields provided to update.'
+      });
+    }
+
+    // Update task
+    const { data, error } = await supabase
+      .from('tasks')
+      .update(updateData)
+      .eq('id', taskId)
+      .eq('user_id', userId)
+      .select()
+      .single();
+
+    if (error) {
+      console.error('Error updating task:', error);
+      return res.status(400).json({
+        error: 'Bad Request',
+        message: error.message || 'Failed to update task.'
+      });
+    }
+
+    res.json(data);
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error' });
+    console.error('Update task error:', error);
+    res.status(500).json({
+      error: 'Internal Server Error',
+      message: 'Failed to update task.'
+    });
   }
 };
 
-// @desc    Delete a task
-// @route   DELETE /api/tasks/:id
-// @access  Private
+/**
+ * @route   DELETE /api/tasks/:id
+ * @desc    Delete a task
+ * @access  Private
+ */
 const deleteTask = async (req, res) => {
   try {
-    const { id } = req.params;
+    const userId = req.user.id;
+    const taskId = req.params.id;
 
-    // Find task and check ownership
-    const task = await Task.findById(id);
+    // Check if task exists and belongs to user
+    const { data: existingTask, error: fetchError } = await supabase
+      .from('tasks')
+      .select('id')
+      .eq('id', taskId)
+      .eq('user_id', userId)
+      .single();
 
-    if (!task) {
-      return res.status(404).json({ message: 'Task not found' });
-    }
-
-    // Check if task belongs to the user
-    if (task.userId.toString() !== req.user._id.toString()) {
-      return res.status(403).json({ message: 'Not authorized to delete this task' });
+    if (fetchError || !existingTask) {
+      return res.status(404).json({
+        error: 'Not Found',
+        message: 'Task not found or you do not have permission to delete it.'
+      });
     }
 
     // Delete task
-    await Task.findByIdAndDelete(id);
+    const { error } = await supabase
+      .from('tasks')
+      .delete()
+      .eq('id', taskId)
+      .eq('user_id', userId);
+
+    if (error) {
+      console.error('Error deleting task:', error);
+      return res.status(400).json({
+        error: 'Bad Request',
+        message: error.message || 'Failed to delete task.'
+      });
+    }
 
     res.json({ message: 'Task deleted successfully' });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error' });
+    console.error('Delete task error:', error);
+    res.status(500).json({
+      error: 'Internal Server Error',
+      message: 'Failed to delete task.'
+    });
   }
 };
 
 module.exports = {
-  createTask,
   getTasks,
+  createTask,
   updateTask,
-  deleteTask,
+  deleteTask
 };
