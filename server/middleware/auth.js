@@ -10,9 +10,9 @@ const authenticate = async (req, res, next) => {
     const authHeader = req.headers.authorization;
 
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({ 
-        error: 'Unauthorized', 
-        message: 'No token provided. Please include a Bearer token in the Authorization header.' 
+      return res.status(400).json({ 
+        error: 'Bad Request', 
+        message: 'This endpoint requires a valid Bearer token' 
       });
     }
 

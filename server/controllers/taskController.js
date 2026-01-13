@@ -1,4 +1,31 @@
 const supabase = require('../config/supabase');
+const { createClient } = require('@supabase/supabase-js');
+require('dotenv').config();
+
+// Helper function to create Supabase client with user's JWT token
+// Using anon key with user token allows RLS policies to work correctly
+const createUserClient = (userToken) => {
+  // Use anon key if available, otherwise fall back to service key
+  // Anon key with user token = RLS enforced
+  // Service key = RLS bypassed (but we want RLS to work)
+  const apiKey = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_KEY;
+  
+  return createClient(
+    process.env.SUPABASE_URL,
+    apiKey,
+    {
+      global: {
+        headers: {
+          Authorization: `Bearer ${userToken}`
+        }
+      },
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false
+      }
+    }
+  );
+};
 
 /**
  * @route   GET /api/tasks
@@ -9,9 +36,13 @@ const getTasks = async (req, res) => {
   try {
     const userId = req.user.id;
     const { status } = req.query;
+    const token = req.headers.authorization?.split(' ')[1];
+
+    // Create a Supabase client with user's JWT token to pass RLS
+    const userSupabase = createUserClient(token);
 
     // Start building the query
-    let query = supabase
+    let query = userSupabase
       .from('tasks')
       .select('*')
       .eq('user_id', userId)
@@ -60,6 +91,7 @@ const createTask = async (req, res) => {
   try {
     const userId = req.user.id;
     const { title, description, status, due_date } = req.body;
+    const token = req.headers.authorization?.split(' ')[1];
 
     // Validation
     if (!title || title.trim() === '') {
@@ -89,8 +121,11 @@ const createTask = async (req, res) => {
       user_id: userId
     };
 
-    // Insert task
-    const { data, error } = await supabase
+    // Create a Supabase client with user's JWT token to pass RLS
+    const userSupabase = createUserClient(token);
+
+    // Insert task using user context
+    const { data, error } = await userSupabase
       .from('tasks')
       .insert([taskData])
       .select()
@@ -124,9 +159,14 @@ const updateTask = async (req, res) => {
     const userId = req.user.id;
     const taskId = req.params.id;
     const { title, description, status, due_date } = req.body;
+    const token = req.headers.authorization?.split(' ')[1];
+
+    // Create a Supabase client with user's JWT token to pass RLS
+    // Create a Supabase client with user's JWT token to pass RLS
+    const userSupabase = createUserClient(token);
 
     // Check if task exists and belongs to user
-    const { data: existingTask, error: fetchError } = await supabase
+    const { data: existingTask, error: fetchError } = await userSupabase
       .from('tasks')
       .select('*')
       .eq('id', taskId)
@@ -181,7 +221,7 @@ const updateTask = async (req, res) => {
     }
 
     // Update task
-    const { data, error } = await supabase
+    const { data, error } = await userSupabase
       .from('tasks')
       .update(updateData)
       .eq('id', taskId)
@@ -216,9 +256,13 @@ const deleteTask = async (req, res) => {
   try {
     const userId = req.user.id;
     const taskId = req.params.id;
+    const token = req.headers.authorization?.split(' ')[1];
+
+    // Create a Supabase client with user's JWT token to pass RLS
+    const userSupabase = createUserClient(token);
 
     // Check if task exists and belongs to user
-    const { data: existingTask, error: fetchError } = await supabase
+    const { data: existingTask, error: fetchError } = await userSupabase
       .from('tasks')
       .select('id')
       .eq('id', taskId)
@@ -233,7 +277,7 @@ const deleteTask = async (req, res) => {
     }
 
     // Delete task
-    const { error } = await supabase
+    const { error } = await userSupabase
       .from('tasks')
       .delete()
       .eq('id', taskId)

@@ -1,7 +1,23 @@
 const express = require('express');
 const router = express.Router();
+const { createClient } = require('@supabase/supabase-js');
+require('dotenv').config();
 const supabase = require('../config/supabase');
 const { authenticate } = require('../middleware/auth');
+
+// Create admin Supabase client with service role key for admin operations
+const createAdminClient = () => {
+  return createClient(
+    process.env.SUPABASE_URL,
+    process.env.SUPABASE_SERVICE_KEY,
+    {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false
+      }
+    }
+  );
+};
 
 /**
  * @route   PUT /api/profile/update
@@ -47,7 +63,9 @@ router.put('/update', authenticate, async (req, res) => {
     }
 
     // Update user using admin API
-    const { data, error } = await supabase.auth.admin.updateUserById(
+    // Create a fresh admin client to ensure service role key is used
+    const adminClient = createAdminClient();
+    const { data, error } = await adminClient.auth.admin.updateUserById(
       userId,
       updateData
     );
@@ -85,9 +103,28 @@ router.put('/update', authenticate, async (req, res) => {
 router.delete('/delete', authenticate, async (req, res) => {
   try {
     const userId = req.user.id;
+    const token = req.headers.authorization?.split(' ')[1];
 
     // Step 1: Delete all tasks belonging to the user
-    const { error: tasksError } = await supabase
+    // Use user's token for RLS to work
+    const { createClient } = require('@supabase/supabase-js');
+    const userSupabase = createClient(
+      process.env.SUPABASE_URL,
+      process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_KEY,
+      {
+        global: {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        },
+        auth: {
+          autoRefreshToken: false,
+          persistSession: false
+        }
+      }
+    );
+
+    const { error: tasksError } = await userSupabase
       .from('tasks')
       .delete()
       .eq('user_id', userId);
@@ -95,13 +132,14 @@ router.delete('/delete', authenticate, async (req, res) => {
     if (tasksError) {
       console.error('Error deleting tasks:', tasksError);
       // Continue with user deletion even if task deletion fails
-      // (RLS might handle this, but we'll log the error)
     } else {
       console.log(`Deleted all tasks for user ${userId}`);
     }
 
     // Step 2: Delete the user from Supabase Auth using admin API
-    const { error: deleteError } = await supabase.auth.admin.deleteUser(userId);
+    // Create a fresh admin client to ensure service role key is used
+    const adminClient = createAdminClient();
+    const { error: deleteError } = await adminClient.auth.admin.deleteUser(userId);
 
     if (deleteError) {
       console.error('Error deleting user:', deleteError);
