@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-A full-stack Task Management System built with the MERN stack (MongoDB, Express, React, Node.js). This application allows users to create, manage, and organize their tasks efficiently.
+A full-stack Task Management System built with React, Node.js, Express, and Supabase. This application allows users to create, manage, and organize their tasks efficiently with drag-and-drop functionality.
 
 ## Tech Stack
 
@@ -12,15 +12,15 @@ A full-stack Task Management System built with the MERN stack (MongoDB, Express,
 - **React Router DOM** - Client-side routing
 - **Axios** - HTTP client for API requests
 - **Tailwind CSS** - Utility-first CSS framework
-- **React Icons** - Icon library
+- **@supabase/supabase-js** - Supabase client library
+- **@dnd-kit** - Drag and drop functionality
 
 ### Backend
 - **Node.js** - JavaScript runtime
 - **Express** - Web framework
-- **MongoDB** - NoSQL database
-- **Mongoose** - MongoDB object modeling
+- **Supabase** - PostgreSQL database and authentication
 - **CORS** - Cross-origin resource sharing
-- **Cookie Parser** - Cookie parsing middleware
+- **Morgan** - HTTP request logger
 - **Dotenv** - Environment variable management
 
 ### Development Tools
@@ -31,7 +31,7 @@ A full-stack Task Management System built with the MERN stack (MongoDB, Express,
 ```
 .
 ├── server/          # Backend (Node.js/Express)
-│   ├── server.js    # Entry point
+│   ├── index.js     # Entry point
 │   └── package.json
 ├── client/          # Frontend (React + Vite)
 │   ├── src/
@@ -48,7 +48,7 @@ A full-stack Task Management System built with the MERN stack (MongoDB, Express,
 ### Prerequisites
 - Node.js (v16 or higher)
 - npm or yarn
-- MongoDB (local or cloud instance)
+- Supabase account and project
 
 ### Installation
 
@@ -84,14 +84,21 @@ A full-stack Task Management System built with the MERN stack (MongoDB, Express,
    cd client
    npm run dev
    ```
-   Client will run on `http://localhost:3000`
+   Client will run on `http://localhost:3000` (or the port Vite assigns)
 
 ## Environment Variables
 
 Create a `.env` file in the `server` directory:
 ```
 PORT=5000
-MONGODB_URI=your_mongodb_connection_string
+SUPABASE_URL=your_supabase_project_url
+SUPABASE_ANON_KEY=your_supabase_anon_key
+```
+
+Create a `.env` file in the `client` directory (if needed):
+```
+VITE_SUPABASE_URL=your_supabase_project_url
+VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
 ```
 
 ## License
