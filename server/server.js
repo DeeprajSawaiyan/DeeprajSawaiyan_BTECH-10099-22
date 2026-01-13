@@ -1,11 +1,14 @@
 const express = require('express');
-const mongoose = require('mongoose');
 const dotenv = require('dotenv');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
+const connectDB = require('./config/db');
 
 // Load environment variables
 dotenv.config();
+
+// Connect to database
+connectDB();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -16,10 +19,12 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
-// Basic route
+// Routes
 app.get('/', (req, res) => {
   res.json({ message: 'Task Management System API' });
 });
+
+app.use('/api/auth', require('./routes/authRoutes'));
 
 // Start server
 app.listen(PORT, () => {
